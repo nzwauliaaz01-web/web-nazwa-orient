@@ -136,7 +136,7 @@ body,input,textarea,select,button{font-family:Inter,system-ui,sans-serif}
     <button class="pill" data-go="1.2,-7,-1.57">Home Fragrance</button>
     <button class="pill" data-go="0,-13,0">Kasir</button>
   </div>
-  <div class="bts"><button class="cart" id="trk" aria-label="Track order" title="Lacak pesanan" style="display:none">📦</button><button class="cart" id="snd" aria-label="Sound" title="Suara (M)">🔊</button><button class="cart" id="mus" aria-label="Music" title="Musik">🎵</button><button class="cart" id="co" aria-label="Cart">🛍<span id="bd">0</span></button></div>
+  <div class="bts"><button class="cart" id="usr" aria-label="Akun" title="Masuk / Daftar">👤</button><button class="cart" id="trk" aria-label="Track order" title="Lacak pesanan" style="display:none">📦</button><button class="cart" id="snd" aria-label="Sound" title="Suara (M)">🔊</button><button class="cart" id="mus" aria-label="Music" title="Musik">🎵</button><button class="cart" id="co" aria-label="Cart">🛍<span id="bd">0</span></button></div>
 </header>
 <div id="hint">Seret untuk melihat sekitar · klik lantai untuk jalan · WASD / panah · klik troli untuk checkout</div>
 <div id="ch"></div>
@@ -148,6 +148,11 @@ body,input,textarea,select,button{font-family:Inter,system-ui,sans-serif}
 <div id="ov"><div class="card" id="card"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+var SUPABASE_URL="https://migdtrzucpbhmmyciqbj.supabase.co",SUPABASE_KEY="sb_publishable_2d9O-d5-pWrt7tdXXws4Ag_CBEJYzEE";
+var sb=window.supabase&&SUPABASE_URL.indexOf("https://")===0?window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
+</script>
 <script>
 (function(){
 var BR="#d4a24c",OL="#9db596",CR="#f7f3ea",DG="#2f3b2c";
@@ -847,12 +852,12 @@ function clamp(v){v.x=Math.max(-3.0,Math.min(3.0,v.x));v.z=Math.max(-16,Math.min
 document.querySelectorAll("[data-go]").forEach(function(b){b.onclick=function(){var a=b.dataset.go.split(",").map(Number);tween={x:a[0],z:a[1],yaw:a[2]};target=null;sfx.whoosh()}});
 addEventListener("keydown",function(e){
  if(ov.classList.contains("on")||/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||"")))return;
- var k=e.key.toLowerCase();keys[k]=1;
+ var k=String(e.key||"").toLowerCase();if(!k)return;keys[k]=1;
  if(/^[1-6]$/.test(k)){var bt=document.querySelectorAll("[data-go]")[+k-1];if(bt)bt.click()}
  if(k=="c")openCart();
  if(k=="m")setSound(!soundOn);
  if(k=="e"&&(locked||fb))pick(locked?0:mx*2-1,locked?0:-(my*2-1))});
-addEventListener("keyup",function(e){keys[e.key.toLowerCase()]=0});
+addEventListener("keyup",function(e){if(e.key)keys[String(e.key).toLowerCase()]=0});
 var ray=new THREE.Raycaster(),locked=false,fb=false,touch=false,drag=false,moved=0,lx=0,ly=0,mx=.5,my=.5;
 var ch=document.getElementById("ch"),gate=document.getElementById("gate");
 function updUI(){var on=ov.classList.contains("on")||!!scanJob,h=document.getElementById("hint");
@@ -889,13 +894,31 @@ function show(html,pad,wide){clearInterval(mapT);clearInterval(cdT);card.style.m
 function hide(){ov.classList.remove("on");clearInterval(mapT);clearInterval(cdT);view=null;updUI()}
 ov.addEventListener("click",function(e){if(e.target===ov)hide()});
 function count(){var n=0;for(var k in cart)n+=cart[k].q;var bd=document.getElementById("bd");bd.textContent=n;bd.classList.remove("pulse");void bd.offsetWidth;bd.classList.add("pulse")}
-function openProduct(p){sfx.pick();
+var DBK="nz_db_v1",STN=["Menunggu pembayaran","Dibayar","Dikemas","Dikirim","Selesai"];
+function ldb(){try{return JSON.parse(localStorage.getItem(DBK))}catch(e){return null}}
+function sdb(d){try{localStorage.setItem(DBK,JSON.stringify(d))}catch(e){}}
+var PROD={};
+function loadProd(){if(!sb)return;sb.from("produk").select("nama,harga,stok").then(function(r){if(r.error||!r.data)return;r.data.forEach(function(x){PROD[x.nama]=x});applyDB()},function(){})}
+function applyDB(){P.forEach(function(p){var q=PROD[p.name];if(q){p.price=q.harga;p.stock=q.stok}});var d=ldb();if(!d||!d.products)return;P.forEach(function(p){var q=d.products.filter(function(x){return x.name==p.name})[0];if(q){p.price=q.price;p.stock=q.stock}})}
+function sendOnline(o,ks){
+ if(me&&me.demo){var dd=lget(DO)||[];dd.unshift({id:o.id,total:o.tot,status:"Baru",created_at:new Date().toISOString()});lset(DO,dd.slice(0,20));toast("Mode demo: pesanan hanya tersimpan di browser ini, tidak dikirim ke admin.");return}
+ if(!sb||!me){toast("Silakan masuk dulu agar pesanan tercatat di admin.");return}
+ var pm=PAYM.filter(function(x){return x.v==o.pay})[0];
+ var row={id:o.id,nama:o.n,telepon:o.h,alamat:o.a+", "+o.k+" "+o.z,catatan:o.nt,pembayaran:(pm?pm.t:o.pay)+(o.prov?" "+o.prov:""),ongkir:o.ship,total:o.tot,items:ks.map(function(k){return {nama:k,qty:cart[k].q}})};
+ function kirim(n){sb.from("pesanan").insert(row).then(function(r){if(r.error){console.error(r.error);if(r.error.code==="P0001"){toast(r.error.message);loadProd();return}if(n<3)setTimeout(function(){kirim(n+1)},3000*n);else toast("Pesanan gagal dikirim ke admin. Hubungi toko.")}},function(e){console.error(e);if(n<3)setTimeout(function(){kirim(n+1)},3000*n);else toast("Pesanan gagal dikirim ke admin. Hubungi toko.")})}
+ kirim(1)}
+function dbOrder(o,ks){var d=ldb()||{};d.orders=d.orders||[];var items=ks.map(function(k){return {name:k,qty:cart[k].q,price:cart[k].p.price}});
+ d.orders.push({id:o.id,t:Date.now(),cust:{n:o.n,h:o.h,a:o.a,k:o.k,z:o.z},nt:o.nt,items:items,ship:o.ship,shipName:o.ship==25000?"Express":"Regular",pay:o.pay,prov:o.prov,tot:o.tot,status:STN[0],src:"toko3d",log:[{t:Date.now(),x:"Pesanan dibuat dari toko 3D"}]});
+ if(d.products)items.forEach(function(i){var p=d.products.filter(function(x){return x.name==i.name})[0];if(p)p.stock=Math.max(0,p.stock-i.qty)});sdb(d)}
+function dbStatus(o){var d=ldb();if(!d||!d.orders)return;var r=d.orders.filter(function(x){return x.id==o.id})[0];if(!r||r.status=="Dibatalkan")return;if(o.stage>STN.indexOf(r.status)){r.status=STN[o.stage];(r.log=r.log||[]).push({t:Date.now(),x:STN[o.stage]});sdb(d)}}
+function openProduct(p){sfx.pick();applyDB();
   var q=1,st="★★★★★";
-  show('<div class="im"><img src="'+p.img+'" alt="'+p.name+'"><span class="badge">'+p.badge+'</span></div><div class="bd2"><div class="cat">'+p.cat+'</div><h2>'+p.name+'</h2><div class="st">'+st+' '+p.r+' ('+p.n+')</div><p>'+p.desc+'</p><div class="price">'+rp(p.price)+'</div><div class="unit">'+p.unit+'</div><div class="row"><button class="q" id="m">−</button><b id="qq">1</b><button class="q" id="pl">+</button><button class="btn f" id="add">Add to Cart</button></div></div>');
+  show('<div class="im"><img src="'+p.img+'" alt="'+p.name+'"><span class="badge">'+p.badge+'</span></div><div class="bd2"><div class="cat">'+p.cat+'</div><h2>'+p.name+'</h2><div class="st">'+st+' '+p.r+' ('+p.n+')</div><p>'+p.desc+'</p><div class="price">'+rp(p.price)+'</div><div class="unit">'+p.unit+(p.stock!==undefined?' · Stok: '+p.stock:'')+'</div><div class="row"><button class="q" id="m">−</button><b id="qq">1</b><button class="q" id="pl">+</button><button class="btn f" id="add">Add to Cart</button></div></div>');
   var qe=card.querySelector("#qq");
   card.querySelector("#m").onclick=function(){q=Math.max(1,q-1);qe.textContent=q};
-  card.querySelector("#pl").onclick=function(){q++;qe.textContent=q};
-  card.querySelector("#add").onclick=function(){(cart[p.name]=cart[p.name]||{p:p,q:0}).q+=q;count();flyItem(p,q);hide()};
+  card.querySelector("#pl").onclick=function(){if(p.stock===undefined||q<Math.max(1,p.stock)){q++;qe.textContent=q}};
+  if(p.stock===0){var ab=card.querySelector("#add");ab.disabled=true;ab.textContent="Stok habis"}
+  card.querySelector("#add").onclick=function(){var have=cart[p.name]?cart[p.name].q:0;if(p.stock!==undefined&&have+q>p.stock){toast("Stok tersisa "+p.stock+" pcs");return}(cart[p.name]=cart[p.name]||{p:p,q:0}).q+=q;count();flyItem(p,q);hide()};
 }
 var form={n:"",h:"",a:"",k:"",ship:"15000",pay:"bca"};
 var H2=`style="font:500 24px Playfair Display,Georgia,serif;margin:0 0 8px"`;
@@ -905,13 +928,90 @@ function digits(n){var s="";for(var i=0;i<n;i++)s+=Math.floor(Math.random()*10);
 var bk=[];
 function rebuildBasket(){bk.forEach(function(g){hud.remove(g)});bk=[];items=0;
  Object.keys(cart).forEach(function(k){var c=cart[k];for(var i=0;i<c.q&&items<12;i++,items++){var g=c.p.tpl.clone();g.scale.setScalar(.55);g.position.set(-.3+(items%4)*.2,-.735,-1.12+Math.floor(items/4)*.15);hud.add(g);bk.push(g)}})}
+var me=null,DK="nz_demo_user",DO="nz_demo_orders";
+function lget(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function lset(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function ldel(k){try{localStorage.removeItem(k)}catch(e){}}
+function isDemo(){return !!(me&&me.demo)}
+function nmOf(u){return (u&&u.user_metadata&&u.user_metadata.nama)||""}
+function setMe(u){me=u;var b=document.getElementById("usr");if(b){b.textContent=u?(u.demo?"🧪":"🙂"):"👤";b.title=u?(u.demo?"Mode demo":"Akun: "+u.email):"Masuk / Daftar"}
+ if(u&&!form.n)form.n=nmOf(u)}
+var du=lget(DK);if(du&&du.demo)setMe(du);
+if(sb){sb.auth.getSession().then(function(r){if(!isDemo())setMe(r.data.session?r.data.session.user:null)});
+ sb.auth.onAuthStateChange(function(ev,s){if(ev==="PASSWORD_RECOVERY"){ldel(DK);setMe(s.user);openNewPass();return}if(!isDemo())setMe(s?s.user:null)})}
+card.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT"){var b=card.querySelector("[data-enter]");if(b)b.click()}});
+function startDemo(after){var u={id:"demo",email:"demo@nazwaorient.test",demo:true,user_metadata:{nama:"Pelanggan Demo"}};lset(DK,u);form.n="";setMe(u);toast("Mode demo aktif. Tidak perlu akun.");if(after)after();else hide()}
+function pwToggle(){var c=card.querySelector("#lgV");if(c)c.onchange=function(){card.querySelectorAll('input[type=password],input[data-pw]').forEach(function(i){i.type=c.checked?"text":"password";i.setAttribute("data-pw","1")})}}
+var PWV='<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px;cursor:pointer"><input type="checkbox" id="lgV" style="width:auto;margin:0"> Tampilkan password</label>';
+function demoBtn(){return '<button class="pill" id="lgD" style="width:100%;margin-top:10px;border:1px solid var(--line)">🧪 Coba mode demo (tanpa akun)</button>'}
+function openLogin(after,mode){
+ if(!sb){show('<h2 '+H2+'>Masuk</h2><p class="sm">Database belum terhubung, jadi login akun sungguhan belum aktif. Kamu tetap bisa mencoba toko dengan mode demo.</p>'+demoBtn(),1);card.querySelector("#lgD").onclick=function(){startDemo(after)};return}
+ var reg=mode==="reg";
+ show('<h2 '+H2+'>'+(reg?"Buat akun":"Masuk")+'</h2><p class="sm">'+(reg?"Daftar untuk berbelanja dan melacak pesananmu.":"Masuk untuk melanjutkan belanja.")+'</p>'
+  +(reg?'<label>Nama<input id="lgN" type="text" maxlength="60" autocomplete="name"></label>':'')
+  +'<label>Email<input id="lgE" type="email" autocomplete="email"></label>'
+  +'<label>Password<input id="lgP" type="password" autocomplete="'+(reg?"new-password":"current-password")+'" placeholder="'+(reg?"Minimal 6 karakter":"")+'"></label>'+PWV
+  +'<div id="lgM" class="sm" style="color:#b3472f;min-height:20px;margin:4px 0 8px"></div>'
+  +'<button class="btn" style="width:100%" id="lgB" data-enter="1">'+(reg?"Daftar":"Masuk")+'</button>'
+  +(reg?'':'<p class="sm" style="text-align:center;margin:10px 0 0"><a href="#" id="lgF" style="color:var(--mut)">Lupa password?</a></p>')
+  +'<p class="sm" style="text-align:center;margin-top:10px">'+(reg?"Sudah punya akun?":"Belum punya akun?")+' <a href="#" id="lgS" style="color:var(--green);font-weight:600">'+(reg?"Masuk":"Daftar")+'</a></p>'+demoBtn(),1);
+ var $=function(i){return card.querySelector("#"+i)},msg=function(x){$("lgM").textContent=x};
+ pwToggle();
+ $("lgD").onclick=function(){startDemo(after)};
+ $("lgS").onclick=function(e){e.preventDefault();openLogin(after,reg?"":"reg")};
+ if($("lgF"))$("lgF").onclick=function(e){e.preventDefault();openForgot(after)};
+ $("lgB").onclick=function(){
+  var em=$("lgE").value.trim(),pw=$("lgP").value,nm=reg?$("lgN").value.trim():"";
+  if(reg&&nm.length<2)return msg("Isi nama kamu.");
+  if(!/^\S+@\S+\.\S+$/.test(em))return msg("Format email belum benar.");
+  if(pw.length<6)return msg("Password minimal 6 karakter.");
+  $("lgB").disabled=true;msg("");
+  var req=reg?sb.auth.signUp({email:em,password:pw,options:{data:{nama:nm}}}):sb.auth.signInWithPassword({email:em,password:pw});
+  req.then(function(r){$("lgB").disabled=false;
+   if(r.error){var em2=r.error.message||"";return msg(/Invalid login/i.test(em2)?"Email atau password salah.":/not confirmed/i.test(em2)?"Email belum dikonfirmasi. Cek inbox atau hubungi admin toko.":/rate limit/i.test(em2)?"Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.":/already registered/i.test(em2)?"Email ini sudah terdaftar. Silakan masuk.":/signups? not allowed/i.test(em2)?"Pendaftaran sedang ditutup.":em2)}
+   if(!r.data.session){msg("Akun dibuat. Cek email kamu untuk konfirmasi, lalu masuk.");return}
+   ldel(DK);form.n="";setMe(r.data.user);toast("Halo, "+(nmOf(r.data.user)||em)+"!");
+   if(after)after();else hide()},function(){$("lgB").disabled=false;msg("Koneksi bermasalah. Coba lagi.")})}}
+function openForgot(after){
+ show('<h2 '+H2+'>Lupa password</h2><p class="sm">Masukkan email akunmu. Kami kirim link untuk membuat password baru.</p>'
+  +'<label>Email<input id="lgE" type="email" autocomplete="email"></label><div id="lgM" class="sm" style="min-height:20px;margin:8px 0"></div>'
+  +'<button class="btn" style="width:100%" id="lgB" data-enter="1">Kirim link reset</button>'
+  +'<p class="sm" style="text-align:center;margin-top:12px"><a href="#" id="lgS" style="color:var(--green);font-weight:600">← Kembali masuk</a></p>',1);
+ var $=function(i){return card.querySelector("#"+i)};
+ $("lgS").onclick=function(e){e.preventDefault();openLogin(after)};
+ $("lgB").onclick=function(){var em=$("lgE").value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){$("lgM").textContent="Format email belum benar.";return}
+  $("lgB").disabled=true;
+  sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname}).then(function(r){$("lgB").disabled=false;
+   $("lgM").style.color=r.error?"#b3472f":"var(--green)";$("lgM").textContent=r.error?r.error.message:"Jika email terdaftar, link reset sudah dikirim. Cek inbox dan folder spam."})}}
+function openNewPass(){
+ show('<h2 '+H2+'>Password baru</h2><p class="sm">Buat password baru untuk akunmu.</p>'
+  +'<label>Password baru<input id="lgP" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter"></label>'+PWV
+  +'<div id="lgM" class="sm" style="color:#b3472f;min-height:20px;margin:4px 0 8px"></div><button class="btn" style="width:100%" id="lgB" data-enter="1">Simpan password</button>',1);
+ var $=function(i){return card.querySelector("#"+i)};pwToggle();
+ $("lgB").onclick=function(){var pw=$("lgP").value;if(pw.length<6){$("lgM").textContent="Password minimal 6 karakter.";return}
+  $("lgB").disabled=true;sb.auth.updateUser({password:pw}).then(function(r){$("lgB").disabled=false;if(r.error){$("lgM").textContent=r.error.message;return}toast("Password berhasil diganti.");hide()})}}
+function openAccount(){
+ if(!me){openLogin(null);return}
+ var d=isDemo();
+ show('<h2 '+H2+'>Akunku</h2><p class="sm">'+esc(d?"Mode demo · pesanan hanya disimpan di browser ini":(nmOf(me)+" · "+me.email))+'</p>'
+  +'<h3 style="margin:14px 0 6px;font-size:15px">Pesanan saya</h3><div id="myo" class="sm">Memuat…</div>'
+  +'<button class="btn" style="width:100%;margin-top:14px" id="lgO">'+(d?"Keluar dari mode demo":"Keluar")+'</button>',1);
+ card.querySelector("#lgO").onclick=function(){var done=function(){ldel(DK);setMe(null);form.n="";hide();toast("Kamu sudah keluar.")};if(d)done();else sb.auth.signOut().then(done)};
+ var draw=function(list){var el=card.querySelector("#myo");if(!el)return;
+  el.innerHTML=list.length?list.map(function(o){return '<div class="ci"><div><b>'+esc(o.id)+'</b><div class="unit" style="margin:0">'+esc(new Date(o.created_at).toLocaleDateString("id-ID"))+' · '+esc(o.status)+'</div></div><b>'+rp(Number(o.total)||0)+'</b></div>'}).join(""):"Belum ada pesanan."};
+ if(d){draw(lget(DO)||[]);return}
+ sb.from("pesanan").select("id,total,status,created_at").order("created_at",{ascending:false}).limit(10).then(function(r){
+  if(r.error){var el=card.querySelector("#myo");if(el)el.textContent="Gagal memuat pesanan.";return}draw(r.data)})}
+document.getElementById("usr").onclick=openAccount;
+loadProd();setInterval(loadProd,20000);
+
 function openCart(){
   var ks=Object.keys(cart);
   if(!ks.length){show(`<h2 ${H2}>Your cart is empty</h2><p class="sm">Click a bottle on the shelf to see its details and add it.</p>`,1);return}
   var rows=ks.map(function(k){var c=cart[k];return `<div class="ci"><div><b>${k}</b><div class="unit" style="margin:0">${rp(c.p.price)} · ${c.p.unit}</div></div><div class="row"><button class="q" data-d="-1" data-k="${k}">−</button><b>${c.q}</b><button class="q" data-d="1" data-k="${k}">+</button></div></div>`}).join("");
   show(`<h2 ${H2}>Your cart</h2>${rows}<div class="price" style="margin:10px 0 12px">Subtotal ${rp(subtotal())}</div><button class="btn" style="width:100%" id="go">Proceed to Checkout</button>`,1);
   card.querySelectorAll("[data-k]").forEach(function(b){b.onclick=function(){var c=cart[b.dataset.k];c.q+=+b.dataset.d;if(c.q<1)delete cart[b.dataset.k];count();rebuildBasket();openCart()}});
-  card.querySelector("#go").onclick=function(){beginScan(openForm)};
+  card.querySelector("#go").onclick=function(){if(me)beginScan(openForm);else openLogin(function(){beginScan(openForm)})};
 }
 form={n:"",h:"",a:"",k:"",z:"",nt:"",ship:"15000",pay:"bank",bank:"BCA",wal:"GoPay"};
 var LOCK=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:6px"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>`;
@@ -960,7 +1060,7 @@ function placeOrder(){
  o={id:"NO-"+digits(7),lines:ks.map(function(k){return cart[k].q+" × "+k}),sub:sub,ship:ship,tot:sub+ship,pay:form.pay,prov:prov,n:form.n,h:form.h,a:form.a,k:form.k,z:form.z,nt:form.nt,paid:form.pay=="cod"};
  var pre={BCA:"39201",Mandiri:"88908",BNI:"8808",BRI:"26215"};
  if(form.pay=="bank")o.va=pre[prov]+" "+digits(4)+" "+digits(4);
- initOrder(o);cart={};count();rebuildBasket();orderFx(o.paid);openOrder(o);if(o.paid)setTimeout(function(){setStage(o,1)},900)}
+ dbOrder(o,ks);sendOnline(o,ks);initOrder(o);cart={};count();rebuildBasket();orderFx(o.paid);openOrder(o);if(o.paid)setTimeout(function(){setStage(o,1)},900)}
 function qrURL(seed){var N=29,m=8,c=cvs(N*m,N*m),g=c.getContext("2d"),r=seed;g.fillStyle="#fff";g.fillRect(0,0,N*m,N*m);g.fillStyle="#111";
  function rnd(){r=(r*1103515245+12345)&0x7fffffff;return r/0x7fffffff}
  function fin(x,y){g.fillStyle="#111";g.fillRect(x*m,y*m,7*m,7*m);g.fillStyle="#fff";g.fillRect((x+1)*m,(y+1)*m,5*m,5*m);g.fillStyle="#111";g.fillRect((x+2)*m,(y+2)*m,3*m,3*m)}
@@ -974,7 +1074,7 @@ function logi(o,x){o.log.unshift({t:hhmm(),x:x})}
 function initOrder(o){o.stage=0;o.prog=0;o.dur=o.ship==25000?32:45;o.fast=false;o.ms={};var n=pk(COUR);
  o.cour={name:n[0],car:n[1],plate:"B "+digits(4)+" "+String.fromCharCode(65+Math.floor(Math.random()*26))+String.fromCharCode(65+Math.floor(Math.random()*26))+String.fromCharCode(65+Math.floor(Math.random()*26)),rating:(4.7+Math.random()*.3).toFixed(1)};
  o.exp=Date.now()+30*60*1000;o.log=[{t:hhmm(),x:"Pesanan dibuat"}];orders.push(o);document.getElementById("trk").style.display=""}
-function setStage(o,st){o.stage=st;
+function setStage(o,st){if(st<o.stage)return;o.stage=st;dbStatus(o);
  var m=[null,"Pembayaran diterima ✓","Pesanan sedang dikemas 📦","Pesanan dikirim! Kurir menuju lokasimu 🚚","Pesanan tiba! Terima kasih 🏠"][st],lg=[null,"Pembayaran diterima","Pesanan dikemas","Kurir membawa paketmu","Pesanan telah tiba"][st];
  if(m)toast(m);if(lg)logi(o,lg);
  if(st==1)setTimeout(function(){setStage(o,2)},1400);
@@ -983,9 +1083,13 @@ function setStage(o,st){o.stage=st;
  if(st==4){sfx.success();confetti(90);setBubble("Pesananmu sudah sampai! 🏠",4000)}
  refresh(o)}
 function refresh(o){if(ov.classList.contains("on")&&view&&view.o===o)view.fn(o)}
-setInterval(function(){orders.forEach(function(o){if(o.stage!=3)return;o.prog=Math.min(1,o.prog+.1/o.dur*(o.fast?3:1));
+setInterval(function(){orders.forEach(function(o){if(o.stage!=3||o.cancelled)return;o.prog=Math.min(1,o.prog+.1/o.dur*(o.fast?3:1));
  [[.08,"Kurir menjemput paket"],[.2,"Dalam perjalanan menuju alamatmu"],[.5,"Melewati pusat kota"],[.85,"Hampir tiba di lokasi"]].forEach(function(m,i){if(o.prog>=m[0]&&!o.ms[i]){o.ms[i]=1;logi(o,m[1]);toast(m[1]+" 🚗");sfx.hover()}});
  if(o.prog>=1)setStage(o,4)})},100);
+setInterval(applyDB,3000);
+setInterval(function(){var d=ldb();if(!d||!d.orders)return;orders.forEach(function(o){var r=d.orders.filter(function(x){return x.id==o.id})[0];if(!r)return;
+ if(r.status=="Dibatalkan"){if(!o.cancelled){o.cancelled=true;toast("Pesanan "+o.id+" dibatalkan oleh admin")}return}
+ var st=STN.indexOf(r.status);if(st>o.stage)setStage(o,st)})},2000);
 function copyTxt(t,done){function ok(){done(true)}function fail(){try{var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();var r=document.execCommand("copy");ta.remove();done(r)}catch(e){done(false)}}
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fail);else fail()}
 function openOrder(o){view={o:o,fn:openOrder};
