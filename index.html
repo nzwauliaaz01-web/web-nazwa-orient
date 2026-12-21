@@ -905,7 +905,7 @@ function sendOnline(o,ks){
  if(!sb||!me){toast("Silakan masuk dulu agar pesanan tercatat di admin.");return}
  var pm=PAYM.filter(function(x){return x.v==o.pay})[0];
  var row={id:o.id,nama:o.n,telepon:o.h,alamat:o.a+", "+o.k+" "+o.z,catatan:o.nt,pembayaran:(pm?pm.t:o.pay)+(o.prov?" "+o.prov:""),ongkir:o.ship,total:o.tot,items:ks.map(function(k){return {nama:k,qty:cart[k].q}})};
- function kirim(n){sb.from("pesanan").insert(row).then(function(r){if(r.error){console.error(r.error);if(r.error.code==="P0001"){toast(r.error.message);loadProd();return}if(n<3)setTimeout(function(){kirim(n+1)},3000*n);else toast("Pesanan gagal dikirim ke admin. Hubungi toko.")}},function(e){console.error(e);if(n<3)setTimeout(function(){kirim(n+1)},3000*n);else toast("Pesanan gagal dikirim ke admin. Hubungi toko.")})}
+ function kirim(n){sb.from("pesanan").insert(row).then(function(r){if(r.error){console.error(r.error);if(r.error.code==="P0001"){toast(r.error.message);loadProd();return}if(n<3)setTimeout(function(){kirim(n+1)},3000*n);else toast("Pesanan gagal dikirim: "+(r.error.message||"coba lagi"))}},function(e){console.error(e);if(n<3)setTimeout(function(){kirim(n+1)},3000*n);else toast("Pesanan gagal dikirim ke admin. Hubungi toko.")})}
  kirim(1)}
 function dbOrder(o,ks){var d=ldb()||{};d.orders=d.orders||[];var items=ks.map(function(k){return {name:k,qty:cart[k].q,price:cart[k].p.price}});
  d.orders.push({id:o.id,t:Date.now(),cust:{n:o.n,h:o.h,a:o.a,k:o.k,z:o.z},nt:o.nt,items:items,ship:o.ship,shipName:o.ship==25000?"Express":"Regular",pay:o.pay,prov:o.prov,tot:o.tot,status:STN[0],src:"toko3d",log:[{t:Date.now(),x:"Pesanan dibuat dari toko 3D"}]});
